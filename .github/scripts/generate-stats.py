@@ -92,7 +92,6 @@ def fetch_github_stats():
             endCursor
           }
           nodes {
-            name
             pullRequests {
               totalCount
             }
@@ -122,12 +121,10 @@ def fetch_github_stats():
         if repos_response.status_code == 200:
             repos_data = repos_response.json()['data']['user']['repositories']
             
+            # Never print per-repo details: these logs are public and some repos are private.
             for repo in repos_data['nodes']:
                 repo_prs = repo['pullRequests']['totalCount']
                 repo_issues = repo['issues']['totalCount']
-                
-                if repo_prs > 0 or repo_issues > 0:
-                    print(f"  {repo['name']}: {repo_prs} PRs, {repo_issues} issues")
                 
                 total_prs += repo_prs
                 total_issues += repo_issues

@@ -11,7 +11,6 @@ This is JD's GitHub profile repository (j1d2/j1d2) - a special repository that d
 - **Expertise**: Serverless architectures, Kubernetes, CI/CD automation, multi-cloud environments, AI-driven workflows
 - **Tech Focus**: Claude, Copilot, Gemini, AWS, GCP, Azure, Python, Go, Rust
 - **Portfolio**: https://j1d2.me
-- **Email**: myself@j1d2.me
 
 ## Repository Structure
 
@@ -82,7 +81,6 @@ This is JD's GitHub profile repository (j1d2/j1d2) - a special repository that d
 ## External Dependencies
 
 - **Badges**: shields.io
-- **Activity Graph**: github-readme-activity-graph.vercel.app
 - **Visitor Counter**: komarev.com/ghpvc
 
 ## Custom Stats Implementation
@@ -111,11 +109,6 @@ The profile uses a **custom GitHub stats card** generated daily via GitHub Actio
 - **Accuracy**: Direct GraphQL queries ensure correct all-time statistics
 - **Control**: No dependency on third-party services or Vercel instances
 - **Security**: Runs in our own GitHub Actions with encrypted secrets
-
-### Current Stats (as of last run)
-- 909 commits (all-time)
-- 201 PRs (across j1d2me-web, crabby_crypto_lake, j1d2, iamsam)
-- 127 issues (across multiple repos)
 
 ### Maintenance
 - Stats update automatically daily - no manual intervention needed
