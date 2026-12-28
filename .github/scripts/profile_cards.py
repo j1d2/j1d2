@@ -269,20 +269,27 @@ def _streak(stats: Stats, today: date) -> str:
     return _card(HALF, "Contribution Streak", "days in a row", label, body)
 
 
-def _weekdays(stats: Stats) -> str:
-    totals = [0] * 7
-    for day in stats.days[-365:]:
-        totals[day.date.weekday()] += day.count
-    peak, body = max(*totals, 1), ""
-    for i, (name, n) in enumerate(
-        zip(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), totals, strict=True)
-    ):
-        height, x = 88 * n / peak, 30 + 53 * i
-        size = f'width="38" height="{height:.1f}"'
-        body += f'<rect x="{x}" y="{160 - height:.1f}" {size} rx="4" fill="url(#g)"/>'
-        body += _text(x + 19, 154 - height, f"{n:,}", 11, TEXT, text_anchor="middle")
-        body += _text(x + 19, 178, name, 12, MUTED, text_anchor="middle")
-    return _card(HALF, "Busiest Weekdays", "last 12 months", "Contributions by weekday", body)
+def monthly(days: Iterable[Day], today: date) -> tuple[tuple[str, int], ...]:
+    """Add up the last 12 calendar months, this one included, oldest first."""
+    this = today.year * 12 + today.month - 1
+    totals: Counter[int] = Counter()
+    for day in days:
+        totals[day.date.year * 12 + day.date.month - 1] += day.count
+    return tuple((f"{date(2000, m % 12 + 1, 1):%b}", totals[m]) for m in range(this - 11, this + 1))
+
+
+def _months(stats: Stats, today: date) -> str:
+    months = monthly(stats.days, today)
+    peak, body = max(*(n for _, n in months), 1), ""
+    for i, (name, n) in enumerate(months):
+        height, x = 88 * n / peak, 24 + 31.4 * i
+        short = f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+        size = f'width="24" height="{height:.1f}"'
+        body += f'<rect x="{x:.1f}" y="{160 - height:.1f}" {size} rx="3" fill="url(#g)"/>'
+        body += _text(x + 12, 154 - height, short, 10, TEXT, text_anchor="middle")
+        body += _text(x + 12, 178, name, 11, MUTED, text_anchor="middle")
+    label = "Contributions by month: " + ", ".join(f"{name} {n:,}" for name, n in months)
+    return _card(HALF, "Contributions by Month", "last 12 months", label, body)
 
 
 def _activity(stats: Stats, today: date) -> str:
@@ -326,7 +333,7 @@ def draw_all(stats: Stats, today: date) -> dict[str, str]:
         "github-stats.svg": _totals(stats),
         "github-languages.svg": _languages(stats),
         "github-streak.svg": _streak(stats, today),
-        "github-weekdays.svg": _weekdays(stats),
+        "github-months.svg": _months(stats, today),
         "github-activity.svg": _activity(stats, today),
     }
 
