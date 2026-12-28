@@ -37,6 +37,15 @@ class Streaks(unittest.TestCase):
                 self.assertEqual(cards.streaks(days(*counts)), expected)
 
 
+class Months(unittest.TestCase):
+    def test_the_last_twelve_months_are_added_up(self) -> None:
+        old, this = cards.Day(date(2025, 3, 31), 9), cards.Day(date(2026, 3, 1), 2)
+        got = cards.monthly((old, cards.Day(date(2025, 4, 1), 5), this, cards.Day(TODAY, 1)), TODAY)
+        self.assertEqual(len(got), 12)
+        self.assertEqual((got[0], got[-1]), (("Apr", 5), ("Mar", 3)))
+        self.assertEqual(sum(n for _, n in got), 8)
+
+
 class Languages(unittest.TestCase):
     def test_small_ones_are_grouped_and_notebooks_left_out(self) -> None:
         sizes = {"A": 50, "B": 30, "C": 15, "D": 5, "Jupyter Notebook": 900}
