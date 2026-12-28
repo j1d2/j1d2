@@ -129,9 +129,11 @@ Constantly exploring emerging technologies and pioneering new approaches
 
 <div align="center">
 
-![GitHub Stats](./assets/github-stats.svg)
-
-![Activity Graph](./assets/github-activity.svg)
+<img src="./assets/github-stats.svg" width="49%" alt="All-time commits, pull requests, issues and contributions">
+<img src="./assets/github-languages.svg" width="49%" alt="Top languages by code size">
+<img src="./assets/github-streak.svg" width="49%" alt="Contributions this year, current streak and longest streak">
+<img src="./assets/github-weekdays.svg" width="49%" alt="Contributions by day of the week">
+<img src="./assets/github-activity.svg" width="98%" alt="Contributions per day over the last 90 days">
 
 </div>
 
@@ -173,11 +175,3 @@ Constantly exploring emerging technologies and pioneering new approaches
 - 🌐 Portfolio: [j1d2.me](https://j1d2.me)
 - 🐙 GitHub: [j1d2](https://github.com/j1d2)
 - 💼 Open to interesting projects and collaborations
-
----
-
-<div align="center">
-
-![Visitors](https://komarev.com/ghpvc/?username=j1d2&color=blueviolet&style=flat-square&label=Profile+Views)
-
-</div>
