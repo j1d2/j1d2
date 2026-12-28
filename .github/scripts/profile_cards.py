@@ -36,11 +36,14 @@ TITLE, TEXT, MUTED = "#a78bfa", "#e2e8f0", "#94a3b8"
 PALETTE = ("#7c3aed", "#3b82f6", "#22d3ee", "#34d399", "#fbbf24", "#f472b6", "#64748b")
 FONT = "Segoe UI, Ubuntu, Helvetica, Arial, sans-serif"
 
-REPOS_QUERY = """query($login: String!, $cursor: String) { user(login: $login) {
+REPOS_QUERY = """query($login: String!, $me: ID!, $cursor: String) { user(login: $login) {
   repositories(first: 100, after: $cursor, ownerAffiliations: OWNER, isFork: false) {
     pageInfo { hasNextPage endCursor }
-    nodes { languages(first: 30) { edges { size node { name } } } } } } }"""
-YEARS_QUERY = """query($login: String!) { user(login: $login) {
+    nodes {
+      defaultBranchRef { target { ... on Commit { history(author: {id: $me}) { totalCount } } } }
+      languages(first: 30) { edges { size node { name } } }
+    } } } }"""
+YEARS_QUERY = """query($login: String!) { user(login: $login) { id
   contributionsCollection { contributionYears } } }"""
 
 
@@ -54,12 +57,15 @@ class Day:
 
 @dataclass(frozen=True, slots=True)
 class Stats:
-    """All-time totals, every day's count (oldest first) and language shares in percent."""
+    """All-time totals, every day's count (oldest first) and language shares in percent.
+
+    Commits are those on the main branches of LOGIN's own repos, counted from history: the token
+    can't tell which private contributions are commits. Contributions cover every repo.
+    """
 
     commits: int
     pulls: int
     issues: int
-    reviews: int
     contributions: int
     days: tuple[Day, ...]
     languages: tuple[tuple[str, float], ...]
@@ -69,8 +75,8 @@ def stats_query(years: Iterable[int]) -> str:
     """Build one query for the totals and calendars of the given years."""
     parts = " ".join(
         f'y{year}: contributionsCollection(from: "{year}-01-01T00:00:00Z",'
-        f' to: "{year}-12-31T23:59:59Z") {{ totalCommitContributions'
-        " totalPullRequestReviewContributions contributionCalendar { totalContributions"
+        f' to: "{year}-12-31T23:59:59Z") {{'
+        " contributionCalendar { totalContributions"
         " weeks { contributionDays { date contributionCount } } } }"
         for year in years
     )
@@ -118,7 +124,9 @@ def language_shares(sizes: Mapping[str, int], keep: int = 6) -> tuple[tuple[str,
     return tuple((n, 100 * s / total) for n, s in [*top, *([("Other", rest)] if rest else [])])
 
 
-def parse_stats(user: Mapping[str, Any], sizes: Mapping[str, int], today: date) -> Stats:
+def parse_stats(
+    user: Mapping[str, Any], commits: int, sizes: Mapping[str, int], today: date
+) -> Stats:
     """Add up the per-year answers of ``stats_query``."""
     years = [user[key] for key in sorted(k for k in user if k.startswith("y"))]
     days = (
@@ -128,10 +136,9 @@ def parse_stats(user: Mapping[str, Any], sizes: Mapping[str, int], today: date) 
         for d in week["contributionDays"]
     )
     return Stats(
-        commits=sum(y["totalCommitContributions"] for y in years),
+        commits=commits,
         pulls=user["pullRequests"]["totalCount"],
         issues=user["issues"]["totalCount"],
-        reviews=sum(y["totalPullRequestReviewContributions"] for y in years),
         contributions=sum(y["contributionCalendar"]["totalContributions"] for y in years),
         days=tuple(sorted((d for d in days if d.date <= today), key=lambda d: d.date)),
         languages=language_shares(sizes),
@@ -140,18 +147,22 @@ def parse_stats(user: Mapping[str, Any], sizes: Mapping[str, int], today: date) 
 
 def fetch_stats(token: str, today: date) -> Stats:
     """Fetch everything the cards need."""
+    me = ask(token, YEARS_QUERY)
     sizes: Counter[str] = Counter()
+    commits = 0
     cursor: str | None = None
     while True:
-        repos = ask(token, REPOS_QUERY, cursor=cursor)["repositories"]
+        repos = ask(token, REPOS_QUERY, me=me["id"], cursor=cursor)["repositories"]
         for node in repos["nodes"]:
+            if node["defaultBranchRef"]:  # an empty repo has none
+                commits += node["defaultBranchRef"]["target"]["history"]["totalCount"]
             for edge in node["languages"]["edges"]:
                 sizes[edge["node"]["name"]] += edge["size"]
         if not repos["pageInfo"]["hasNextPage"]:
             break
         cursor = repos["pageInfo"]["endCursor"]
-    years = ask(token, YEARS_QUERY)["contributionsCollection"]["contributionYears"]
-    return parse_stats(ask(token, stats_query(years)), sizes, today)
+    years = me["contributionsCollection"]["contributionYears"]
+    return parse_stats(ask(token, stats_query(years)), commits, sizes, today)
 
 
 def streaks(days: Iterable[Day]) -> tuple[int, int]:
@@ -173,7 +184,8 @@ def streaks(days: Iterable[Day]) -> tuple[int, int]:
 def _text(x: float, y: float, value: str, size: int = 13, fill: str = TEXT, **more: str) -> str:
     """Draw text; ``more`` holds extra attributes, with _ for -."""
     extra = "".join(f' {k.replace("_", "-")}="{v}"' for k, v in more.items())
-    return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}"{extra}>{escape(value)}</text>'
+    where = f'x="{x:.1f}" y="{y:.1f}"'
+    return f'<text {where} font-size="{size}" fill="{fill}"{extra}>{escape(value)}</text>'
 
 
 def _card(width: int, title: str, note: str, label: str, body: str) -> str:
@@ -214,8 +226,9 @@ def _languages(stats: Stats) -> str:
     width, x, bar, legend = HALF - 48, 24.0, "", ""
     for i, (name, share) in enumerate(stats.languages):
         color = PALETTE[i % len(PALETTE)]
-        bar += f'<rect x="{x:.1f}" y="54" width="{width * share / 100:.1f}" height="14" fill="{color}"/>'
-        x += width * share / 100
+        part = width * share / 100
+        bar += f'<rect x="{x:.1f}" y="54" width="{part:.1f}" height="14" fill="{color}"/>'
+        x += part
         lx, ly = 24 + 196 * (i % 2), 98 + 26 * (i // 2)
         legend += f'<circle cx="{lx + 5}" cy="{ly - 4}" r="5" fill="{color}"/>'
         legend += _text(lx + 18, ly, name) + _text(
@@ -249,7 +262,10 @@ def _streak(stats: Stats, today: date) -> str:
         + _text(82 + 128 * i, 142, name, 13, MUTED, text_anchor="middle")
         for i, (value, name) in enumerate(items)
     )
-    label = f"{this_year:,} contributions in {today.year}, current streak {current} days, longest {longest}"
+    label = (
+        f"{this_year:,} contributions in {today.year},"
+        f" current streak {current} days, longest {longest}"
+    )
     return _card(HALF, "Contribution Streak", "days in a row", label, body)
 
 
@@ -262,7 +278,8 @@ def _weekdays(stats: Stats) -> str:
         zip(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), totals, strict=True)
     ):
         height, x = 88 * n / peak, 30 + 53 * i
-        body += f'<rect x="{x}" y="{160 - height:.1f}" width="38" height="{height:.1f}" rx="4" fill="url(#g)"/>'
+        size = f'width="38" height="{height:.1f}"'
+        body += f'<rect x="{x}" y="{160 - height:.1f}" {size} rx="4" fill="url(#g)"/>'
         body += _text(x + 19, 154 - height, f"{n:,}", 11, TEXT, text_anchor="middle")
         body += _text(x + 19, 178, name, 12, MUTED, text_anchor="middle")
     return _card(HALF, "Busiest Weekdays", "last 12 months", "Contributions by weekday", body)
@@ -285,7 +302,8 @@ def _activity(stats: Stats, today: date) -> str:
     body += (
         f'<polygon points="{left},{bottom} {line} {points[-1][0]:.1f},{bottom}" fill="url(#f)"/>'
     )
-    body += f'<polyline points="{line}" fill="none" stroke="url(#g)" stroke-width="2.5" stroke-linejoin="round"/>'
+    stroke = 'fill="none" stroke="url(#g)" stroke-width="2.5" stroke-linejoin="round"'
+    body += f'<polyline points="{line}" {stroke}/>'
     for i in range(len(recent) - 1, -1, -14):
         day = recent[i].date
         anchor = "end" if i == len(recent) - 1 else "middle"
@@ -334,11 +352,10 @@ def main() -> int:
     for name, svg in draw_all(stats, today).items():
         (ASSETS / name).write_text(svg, encoding="utf-8")
     logger.info(
-        "commits %d, pull requests %d, issues %d, reviews %d, contributions %d, languages %d",
+        "commits %d, pull requests %d, issues %d, contributions %d, languages %d",
         stats.commits,
         stats.pulls,
         stats.issues,
-        stats.reviews,
         stats.contributions,
         len(stats.languages),
     )

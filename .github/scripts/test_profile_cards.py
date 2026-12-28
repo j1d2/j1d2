@@ -19,7 +19,6 @@ STATS = cards.Stats(
     commits=1234,
     pulls=56,
     issues=7,
-    reviews=8,
     contributions=1305,
     days=days(*([3] * 400)),
     languages=(("Python", 90), ("C", 10)),
@@ -52,8 +51,6 @@ class Languages(unittest.TestCase):
 class Parsing(unittest.TestCase):
     def test_years_are_added_up_and_future_days_dropped(self) -> None:
         year = {
-            "totalCommitContributions": 5,
-            "totalPullRequestReviewContributions": 1,
             "contributionCalendar": {
                 "totalContributions": 9,
                 "weeks": [
@@ -67,8 +64,8 @@ class Parsing(unittest.TestCase):
             },
         }
         user = {"pullRequests": {"totalCount": 2}, "issues": {"totalCount": 1}, "y2026": year}
-        stats = cards.parse_stats(user, {"Go": 1}, TODAY)
-        self.assertEqual((stats.commits, stats.pulls, stats.issues, stats.reviews), (5, 2, 1, 1))
+        stats = cards.parse_stats(user, 5, {"Go": 1}, TODAY)
+        self.assertEqual((stats.commits, stats.pulls, stats.issues), (5, 2, 1))
         self.assertEqual(stats.days, (cards.Day(TODAY, 9),))
 
 
@@ -83,7 +80,7 @@ class Cards(unittest.TestCase):
                 self.assertNotIn("nan", svg.lower())
 
     def test_a_new_account_still_draws(self) -> None:
-        empty = cards.Stats(0, 0, 0, 0, 0, days(0), ())
+        empty = cards.Stats(0, 0, 0, 0, days(0), ())
         for svg in cards.draw_all(empty, TODAY).values():
             ET.fromstring(svg)
 
